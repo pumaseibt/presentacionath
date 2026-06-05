@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Capital Humano - Directorio</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+    </style>
+</head>
+<body class="p-6">
+
+    <div class="max-w-7xl mx-auto mb-8 bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-800">Dashboard de Rotación Temprana e Ingresos</h1>
+            <p class="text-slate-500 text-sm">Vista Analítica para Reunión de Directorio</p>
+        </div>
+        <div class="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-dashed border-slate-300 w-full md:w-auto">
+            <span class="text-xs font-semibold text-slate-600 block">ACTUALIZAR DATA (Subir CSV):</span>
+            <input type="file" id="csvFileInput" accept=".csv" class="text-xs text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer" />
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-5 mb-8">
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+            <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Contrataciones</p>
+            <h3 class="text-3xl font-bold text-slate-800 mt-1" id="kpi-total">616</h3>
+            <span class="text-xs bg-blue-50 text-blue-700 font-medium px-2 py-0.5 rounded-md mt-2 inline-block">Periodo evaluado</span>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+            <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Colaboradores Activos</p>
+            <h3 class="text-3xl font-bold text-emerald-600 mt-1" id="kpi-activos">513</h3>
+            <span class="text-xs bg-emerald-50 text-emerald-700 font-medium px-2 py-0.5 rounded-md mt-2 inline-block" id="kpi-retencion-pct">83.3% Retención</span>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+            <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Rotación Temprana (< 1 Mes)</p>
+            <h3 class="text-3xl font-bold text-rose-600 mt-1" id="kpi-cesados">94</h3>
+            <span class="text-xs bg-rose-50 text-rose-700 font-medium px-2 py-0.5 rounded-md mt-2 inline-block" id="kpi-rotacion-pct">15.3% Índice</span>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+            <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">No Inició Vínculo</p>
+            <h3 class="text-3xl font-bold text-amber-600 mt-1" id="kpi-no-inicio">9</h3>
+            <span class="text-xs bg-amber-50 text-amber-700 font-medium px-2 py-0.5 rounded-md mt-2 inline-block" id="kpi-no-inicio-pct">1.5% Deserción previa</span>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 lg:col-span-1">
+            <h4 class="text-sm font-bold text-slate-700 mb-4">Distribución del Estado de Ingresos</h4>
+            <div class="relative h-64">
+                <canvas id="chartEstado"></canvas>
+            </div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 lg:col-span-2">
+            <h4 class="text-sm font-bold text-slate-700 mb-4">Principales Motivos Reales de Cese</h4>
+            <div class="relative h-64">
+                <canvas id="chartMotivos"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+            <h4 class="text-sm font-bold text-slate-700 mb-4">Top 5 Unidades Operativas con Mayor Pérdida de Personal</h4>
+            <div class="relative h-64">
+                <canvas id="chartUnidades"></canvas>
+            </div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+            <h4 class="text-sm font-bold text-slate-700 mb-4">Edad Promedio de Contratación: <span id="edad-promedio">26.1</span> años</h4>
+            <p class="text-xs text-slate-400 mb-2">Segmentación por rangos de edad de la fuerza laboral entrante</p>
+            <div class="relative h-60">
+                <canvas id="chartEdades"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Data por defecto cargada directamente de tu Excel de Enero 2025 para que funcione de inmediato
+        let defaultData = {
+            total: 616, activos: 513, cesados: 94, no_inicio: 9, edad_prom: 26.1,
+            estados: { 'ACTIVO': 513, 'CESADO': 94, 'NO INICIO VINCULO': 9 },
+            motivos: { 'Abandono Laboral': 69, 'Motivos Personales': 18, 'Falta Grave': 3, 'Bajo Rendimiento': 2, 'Salud': 1, 'Clima Laboral': 1 },
+            unidades: { 'IP024 RETENES LIMA': 11, 'IP025 RETENES VES': 7, 'RIPLEY SAN MIGUEL': 4, 'TOTTUS PURUCHUCO': 4, 'SAGA JOCKEY': 2 },
+            edades: { '18-22 años': 240, '23-27 años': 195, '28-35 años': 120, '36+ años': 61 }
+        };
+
+        let charts = {};
+
+        // Inicializar dashboard
+        window.onload = function() {
+            renderDashboard(defaultData);
+            
+            // Evento para escuchar cuando el usuario suba un nuevo archivo CSV
+            document.getElementById('csvFileInput').addEventListener('change', function(e) {
+                let file = e.target.files[0];
+                if (file) {
+                    Papa.parse(file, {
+                        header: true,
+                        dynamicTyping: true,
+                        complete: function(results) {
+                            procesarNuevaData(results.data);
+                        }
+                    });
+                }
+            });
+        };
+
+        function renderDashboard(data) {
+            // Actualizar KPIs de Texto
+            document.getElementById('kpi-total').innerText = data.total;
+            document.getElementById('kpi-activos').innerText = data.activos;
+            document.getElementById('kpi-cesados').innerText = data.cesados;
+            document.getElementById('kpi-no-inicio').innerText = data.no_inicio;
+            document.getElementById('edad-promedio').innerText = data.edad_prom;
+            
+            document.getElementById('kpi-retencion-pct').innerText = ((data.activos/data.total)*100).toFixed(1) + "% Retención";
+            document.getElementById('kpi-rotacion-pct').innerText = ((data.cesados/data.total)*100).toFixed(1) + "% Índice";
+            document.getElementById('kpi-no-inicio-pct').innerText = ((data.no_inicio/data.total)*100).toFixed(1) + "% Deserción previa";
+
+            // Destruir gráficos anteriores si existen para evitar duplicación visual
+            if (Object.keys(charts).length > 0) {
+                Object.values(charts).forEach(c => c.destroy());
+            }
+
+            // Configuración común de estilo
+            const ctxEstado = document.getElementById('chartEstado').getContext('2d');
+            charts.estado = new Chart(ctxEstado, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(data.estados),
+                    datasets: [{
+                        data: Object.values(data.estados),
+                        backgroundColor: ['#10b981', '#f43f5e', '#f59e0b']
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+            });
+
+            const ctxMotivos = document.getElementById('chartMotivos').getContext('2d');
+            charts.motivos = new Chart(ctxMotivos, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(data.motivos),
+                    datasets: [{
+                        label: 'Casos de Cese',
+                        data: Object.values(data.motivos),
+                        backgroundColor: '#f97316'
+                    }]
+                },
+                options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            });
+
+            const ctxUnidades = document.getElementById('chartUnidades').getContext('2d');
+            charts.unidades = new Chart(ctxUnidades, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(data.unidades),
+                    datasets: [{
+                        label: 'Bajas por Sede/Torre',
+                        data: Object.values(data.unidades),
+                        backgroundColor: '#6366f1'
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            });
+
+            const ctxEdades = document.getElementById('chartEdades').getContext('2d');
+            charts.edades = new Chart(ctxEdades, {
+                type: 'pie',
+                data: {
+                    labels: Object.keys(data.edades),
+                    datasets: [{
+                        data: Object.values(data.edades),
+                        backgroundColor: ['#c084fc', '#a855f7', '#7e22ce', '#4c1d95']
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+            });
+        }
+
+        // Esta función procesa cualquier nuevo archivo arrastrado/cargado con las mismas columnas
+        function procesarNuevaData(rows) {
+            // Filtrar filas vacías o corruptas
+            let validRows = rows.filter(r => r.ESTADO);
+            if(validRows.length === 0) return alert("Estructura de archivo no reconocida o sin datos.");
+
+            let total = validRows.length;
+            let activos = validRows.filter(r => r.ESTADO === 'ACTIVO').length;
+            let cesados = validRows.filter(r => r.ESTADO === 'CESADO').length;
+            let no_inicio = validRows.filter(r => r.ESTADO === 'NO INICIO VINCULO').length;
+            
+            // Edades
+            let sumaEdad = 0;
+            let catEdades = { '18-22 años': 0, '23-27 años': 0, '28-35 años': 0, '36+ años': 0 };
+            
+            // Contadores dinámicos
+            let distEstados = {}, distMotivos = {}, distUnidades = {};
+
+            validRows.forEach(r => {
+                // Estado
+                distEstados[r.ESTADO] = (distEstados[r.ESTADO] || 0) + 1;
+                
+                // Edad promedio y rangos
+                let edad = parseInt(r.EDAD) || 25;
+                sumaEdad += edad;
+                if(edad <= 22) catEdades['18-22 años']++;
+                else if(edad <= 27) catEdades['23-27 años']++;
+                else if(edad <= 35) catEdades['28-35 años']++;
+                else catEdades['36+ años']++;
+
+                // Motivos si está cesado
+                if(r.ESTADO === 'CESADO' && r['MOTIVO REAL DE CESE']){
+                    let m = r['MOTIVO REAL DE CESE'].split('/')[1] || 'Otros'; // Simplifica el texto largo
+                    distMotivos[m] = (distMotivos[m] || 0) + 1;
+                    
+                    if(r.UNIDAD) {
+                        let u = r.UNIDAD.substring(0, 22); // Cortar nombres extremadamente largos para el gráfico
+                        distUnidades[u] = (distUnidades[u] || 0) + 1;
+                    }
+                }
+            });
+
+            // Ordenar y tomar los top 5 de unidades críticas
+            let topUnidades = Object.entries(distUnidades)
+                .sort((a,b) => b[1] - a[1])
+                .slice(0, 5)
+                .reduce((obj, [key, val]) => ({...obj, [key]: val}), {});
+
+            let newData = {
+                total: total,
+                activos: activos,
+                cesados: cesados,
+                no_inicio: no_inicio,
+                edad_prom: (sumaEdad / total).toFixed(1),
+                estados: distEstados,
+                motivos: distMotivos,
+                unidades: Object.keys(topUnidades).length ? topUnidades : { 'Sin Datos': 0 },
+                edades: catEdades
+            };
+
+            // Renderizar de nuevo con los nuevos datos subidos
+            renderDashboard(newData);
+        }
+    </script>
+</body>
+</html>
